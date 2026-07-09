@@ -1,0 +1,10 @@
+# Voice Quest is a single static file — no build step, publish the repo root.
+[build]
+  publish = "."
+  command = ""
+
+# The mic needs an explicit permission grant on the deployed origin.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "microphone=(self)"
