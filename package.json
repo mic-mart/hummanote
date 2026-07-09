@@ -1,0 +1,15 @@
+{
+  "name": "voice-quest",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Single-file, browser-based pitch & speaking-voice trainer. The shipped app is index.html with zero runtime dependencies.",
+  "type": "module",
+  "scripts": {
+    "dev": "bunx serve .",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^15.11.0",
+    "happy-dom": "^15.11.0"
+  }
+}
