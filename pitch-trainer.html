@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pitch Trainer</title>
+<style>
+  :root{
+    --bg:#12151A;
+    --panel:#1A1F27;
+    --panel-2:#222834;
+    --line:rgba(255,255,255,0.06);
+    --line-strong:rgba(255,255,255,0.14);
+    --text:#ECEAE4;
+    --muted:#7E8592;
+    --voice:#F5B34A;     /* the live voice, warm amber */
+    --target:#57B0CE;    /* target note, cool cyan */
+    --good:#66C98A;      /* in tune */
+    --data:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    display:flex;flex-direction:column;
+    min-height:100vh;
+    padding:16px;gap:14px;
+    max-width:640px;margin:0 auto;
+  }
+  header{display:flex;align-items:baseline;justify-content:space-between;}
+  h1{font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin:0;color:var(--muted);}
+  .modes{display:flex;gap:4px;background:var(--panel);border-radius:999px;padding:4px;}
+  .modes button{
+    border:0;background:transparent;color:var(--muted);
+    font:inherit;font-size:13px;font-weight:600;
+    padding:6px 14px;border-radius:999px;cursor:pointer;
+  }
+  .modes button.on{background:var(--panel-2);color:var(--text);}
+
+  /* ---- readout ---- */
+  .readout{
+    background:var(--panel);border-radius:18px;padding:20px 22px;
+    display:grid;grid-template-columns:auto 1fr;align-items:center;gap:20px;
+  }
+  .note{display:flex;align-items:baseline;gap:2px;line-height:1;}
+  .note .name{font-size:64px;font-weight:700;letter-spacing:-.02em;}
+  .note .oct{font-size:26px;font-weight:600;color:var(--muted);}
+  .note.silent .name,.note.silent .oct{color:var(--line-strong);}
+  .stats{display:flex;flex-direction:column;gap:8px;font-family:var(--data);}
+  .stat{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);}
+  .stat b{color:var(--text);font-weight:500;}
+  .cents-word{font-weight:600;}
+
+  /* ---- needle dial ---- */
+  .dial-wrap{background:var(--panel);border-radius:18px;padding:18px 18px 12px;}
+  .dial{position:relative;width:100%;max-width:360px;margin:0 auto;aspect-ratio:2/1;}
+  .dial svg{width:100%;height:100%;display:block;overflow:visible;}
+  .needle{
+    position:absolute;left:50%;bottom:6px;width:3px;height:calc(100% - 20px);
+    background:linear-gradient(var(--voice),rgba(245,179,74,.2));
+    transform-origin:bottom center;transform:translateX(-50%) rotate(0deg);
+    border-radius:3px;transition:transform .06s linear,background .2s;
+  }
+  .needle.good{background:linear-gradient(var(--good),rgba(102,201,138,.2));}
+  .needle.silent{background:var(--line-strong);}
+  .pivot{position:absolute;left:50%;bottom:6px;width:12px;height:12px;border-radius:50%;
+    background:var(--text);transform:translate(-50%,50%);}
+  .dial-labels{display:flex;justify-content:space-between;font-family:var(--data);
+    font-size:11px;color:var(--muted);margin-top:2px;padding:0 6px;}
+
+  /* ---- trace ---- */
+  .trace-wrap{background:var(--panel);border-radius:18px;padding:6px;flex:1;min-height:200px;position:relative;}
+  canvas{width:100%;height:100%;display:block;border-radius:12px;}
+
+  /* ---- game bar ---- */
+  .game{display:none;background:var(--panel);border-radius:18px;padding:16px 20px;
+    align-items:center;justify-content:space-between;gap:16px;}
+  .game.on{display:flex;}
+  .game .target{display:flex;align-items:baseline;gap:8px;}
+  .game .target .lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+  .game .target .tn{font-size:40px;font-weight:700;color:var(--target);line-height:1;}
+  .game .score{text-align:right;font-family:var(--data);}
+  .game .score .pts{font-size:30px;font-weight:700;}
+  .game .score .streak{font-size:12px;color:var(--muted);}
+  .hold{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:10px;}
+  .hold > i{display:block;height:100%;width:0;background:var(--target);border-radius:4px;transition:width .08s linear;}
+  .octshift{display:flex;gap:6px;}
+  .octshift button{background:var(--panel-2);border:0;color:var(--text);font:inherit;font-size:16px;
+    width:34px;height:34px;border-radius:9px;cursor:pointer;}
+
+  /* ---- start ---- */
+  .foot{display:flex;align-items:center;gap:12px;}
+  .start{flex:1;border:0;border-radius:14px;padding:16px;font:inherit;font-size:16px;font-weight:650;
+    background:var(--voice);color:#20160a;cursor:pointer;}
+  .start.live{background:var(--panel-2);color:var(--text);}
+  .hint{font-size:12px;color:var(--muted);line-height:1.4;}
+  .err{color:#E7896B;font-size:12px;}
+  @media(max-width:480px){
+    .note .name{font-size:52px;} .readout{padding:16px;gap:14px;}
+    .game .target .tn{font-size:32px;}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Pitch Trainer</h1>
+    <div class="modes">
+      <button id="mTuner" class="on">Tuner</button>
+      <button id="mGame">Scale</button>
+    </div>
+  </header>
+
+  <div class="readout">
+    <div class="note silent" id="note"><span class="name">–</span><span class="oct"></span></div>
+    <div class="stats">
+      <div class="stat"><span>Frequency</span><b id="hz">—</b></div>
+      <div class="stat"><span>Cents off</span><b id="cents">—</b></div>
+      <div class="stat"><span>Tuning</span><b class="cents-word" id="word">—</b></div>
+    </div>
+  </div>
+
+  <div class="dial-wrap">
+    <div class="dial">
+      <svg viewBox="0 0 200 100" aria-hidden="true">
+        <path d="M10 96 A90 90 0 0 1 190 96" fill="none" stroke="var(--line)" stroke-width="2"/>
+        <!-- tick marks generated by JS -->
+        <g id="ticks" stroke="var(--line-strong)" stroke-width="1.5"></g>
+        <path id="goodArc" d="" fill="none" stroke="var(--good)" stroke-width="3" opacity=".5"/>
+      </svg>
+      <div class="needle silent" id="needle"></div>
+      <div class="pivot"></div>
+    </div>
+    <div class="dial-labels"><span>♭ flat</span><span>in tune</span><span>sharp ♯</span></div>
+  </div>
+
+  <div class="game" id="game">
+    <div>
+      <div class="target"><span class="lbl">Sing</span><span class="tn" id="gTarget">C3</span></div>
+      <div class="hold"><i id="gHold"></i></div>
+    </div>
+    <div class="octshift">
+      <button id="octDown" title="Lower">–</button>
+      <button id="octUp" title="Higher">+</button>
+    </div>
+    <div class="score">
+      <div class="pts" id="gPts">0</div>
+      <div class="streak" id="gStreak">streak 0</div>
+    </div>
+  </div>
+
+  <div class="trace-wrap"><canvas id="trace"></canvas></div>
+
+  <div class="foot">
+    <button class="start" id="start">Start listening</button>
+  </div>
+  <div class="hint" id="hint">Tap start and allow microphone access. Hum a steady note and watch the needle settle.</div>
+
+<script>
+/* ---------------- audio + pitch detection ---------------- */
+const NOTE_NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+let audioCtx, analyser, mediaStream, rafId, running=false;
+let buf; // Float32Array
+
+const FMIN=75, FMAX=650;            // trace vertical range (Hz), log-scaled
+const TRACE_SECONDS=6;              // how much time the trace shows
+let history=[];                     // {t, freq(-1 if unvoiced)}
+
+/* Chris Wilson style autocorrelation — robust for a single hummed/sung tone */
+function autoCorrelate(b, rate){
+  const SIZE=b.length; let rms=0;
+  for(let i=0;i<SIZE;i++){rms+=b[i]*b[i];}
+  rms=Math.sqrt(rms/SIZE);
+  if(rms<0.008) return -1;          // too quiet -> unvoiced
+  let r1=0,r2=SIZE-1;const th=0.2;
+  for(let i=0;i<SIZE/2;i++){if(Math.abs(b[i])<th){r1=i;break;}}
+  for(let i=1;i<SIZE/2;i++){if(Math.abs(b[SIZE-i])<th){r2=SIZE-i;break;}}
+  const s=b.slice(r1,r2);const n=s.length;
+  const c=new Float32Array(n);
+  for(let i=0;i<n;i++){let sum=0;for(let j=0;j<n-i;j++){sum+=s[j]*s[j+i];}c[i]=sum;}
+  let d=0;while(d<n-1&&c[d]>c[d+1])d++;
+  let max=-1,pos=-1;
+  for(let i=d;i<n;i++){if(c[i]>max){max=c[i];pos=i;}}
+  if(pos<=0)return -1;
+  let T0=pos;
+  const x1=c[T0-1]||0,x2=c[T0],x3=c[T0+1]||0;   // parabolic interpolation
+  const a=(x1+x3-2*x2)/2,bb=(x3-x1)/2;
+  if(a)T0=T0-bb/(2*a);
+  const f=rate/T0;
+  return (f>FMIN-10&&f<FMAX+200)?f:-1;
+}
+
+function freqToMidi(f){return 69+12*Math.log2(f/440);}
+function midiToFreq(m){return 440*Math.pow(2,(m-69)/12);}
+function midiName(m){const r=Math.round(m);return {name:NOTE_NAMES[((r%12)+12)%12],oct:Math.floor(r/12)-1};}
+
+/* ---------------- start / stop ---------------- */
+const startBtn=document.getElementById('start');
+const hint=document.getElementById('hint');
+startBtn.addEventListener('click',()=>running?stop():start());
+
+async function start(){
+  try{
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')await audioCtx.resume();
+    mediaStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=audioCtx.createMediaStreamSource(mediaStream);
+    analyser=audioCtx.createAnalyser();
+    analyser.fftSize=2048;
+    buf=new Float32Array(analyser.fftSize);
+    src.connect(analyser);
+    running=true;
+    startBtn.textContent='Stop';startBtn.classList.add('live');
+    hint.textContent='Listening. Hum a steady note; the amber trace is your voice.';
+    hint.classList.remove('err');
+    history=[];
+    loop();
+  }catch(e){
+    hint.classList.add('err');
+    hint.textContent='Microphone unavailable: '+e.message+'. This page needs to be served over https (or localhost) and granted mic permission.';
+  }
+}
+function stop(){
+  running=false;cancelAnimationFrame(rafId);
+  if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());
+  if(audioCtx)audioCtx.close();
+  startBtn.textContent='Start listening';startBtn.classList.remove('live');
+  setNote(-1);
+}
+
+/* ---------------- main loop ---------------- */
+const noteEl=document.getElementById('note');
+const nameEl=noteEl.querySelector('.name');
+const octEl=noteEl.querySelector('.oct');
+const hzEl=document.getElementById('hz');
+const centsEl=document.getElementById('cents');
+const wordEl=document.getElementById('word');
+const needle=document.getElementById('needle');
+
+let smoothFreq=0;
+function loop(){
+  analyser.getFloatTimeDomainData(buf);
+  let f=autoCorrelate(buf,audioCtx.sampleRate);
+  if(f>0){ smoothFreq = smoothFreq? smoothFreq*0.7+f*0.3 : f; f=smoothFreq; }
+  else { smoothFreq=0; }
+  const now=performance.now()/1000;
+  history.push({t:now,freq:f});
+  const cutoff=now-TRACE_SECONDS-0.5;
+  while(history.length&&history[0].t<cutoff)history.shift();
+  setNote(f);
+  if(mode==='game')gameTick(f);
+  drawTrace(now);
+  rafId=requestAnimationFrame(loop);
+}
+
+function setNote(f){
+  if(f<=0){
+    noteEl.classList.add('silent');needle.classList.add('silent');needle.classList.remove('good');
+    nameEl.textContent='–';octEl.textContent='';
+    hzEl.textContent='—';centsEl.textContent='—';wordEl.textContent='—';
+    needle.style.transform='translateX(-50%) rotate(0deg)';
+    return;
+  }
+  noteEl.classList.remove('silent');needle.classList.remove('silent');
+  const midi=freqToMidi(f);const nearest=Math.round(midi);
+  const cents=Math.round((midi-nearest)*100);
+  const {name,oct}=midiName(nearest);
+  nameEl.textContent=name;octEl.textContent=oct;
+  hzEl.textContent=f.toFixed(1)+' Hz';
+  centsEl.textContent=(cents>0?'+':'')+cents+'¢';
+  const inTune=Math.abs(cents)<=8;
+  wordEl.textContent=inTune?'in tune':(cents<0?'flat':'sharp');
+  wordEl.style.color=inTune?'var(--good)':'var(--voice)';
+  const deg=Math.max(-60,Math.min(60,cents/50*45));
+  needle.style.transform='translateX(-50%) rotate('+deg+'deg)';
+  needle.classList.toggle('good',inTune);
+}
+
+/* ---------------- trace canvas ---------------- */
+const canvas=document.getElementById('trace');
+const ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){
+  dpr=window.devicePixelRatio||1;
+  const r=canvas.getBoundingClientRect();
+  W=r.width;H=r.height;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+
+function freqToY(f){
+  const lf=Math.log(f),lo=Math.log(FMIN),hi=Math.log(FMAX);
+  return H-((lf-lo)/(hi-lo))*H;
+}
+function drawTrace(now){
+  ctx.clearRect(0,0,W,H);
+  // note gridlines
+  const loM=Math.ceil(freqToMidi(FMIN)),hiM=Math.floor(freqToMidi(FMAX));
+  for(let m=loM;m<=hiM;m++){
+    const y=freqToY(midiToFreq(m));const {name,oct}=midiName(m);
+    const isC=name==='C';
+    ctx.strokeStyle=isC?'rgba(255,255,255,0.12)':'rgba(255,255,255,0.045)';
+    ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(34,y);ctx.lineTo(W,y);ctx.stroke();
+    if(isC||name==='F'){ctx.fillStyle='rgba(180,186,196,0.5)';ctx.font='10px ui-monospace,monospace';
+      ctx.fillText(name+oct,4,y+3);}
+  }
+  // game target band
+  if(mode==='game'){
+    const tf=midiToFreq(scale[gIdx]);
+    const yTop=freqToY(tf*Math.pow(2,GAME_TOL/1200));
+    const yBot=freqToY(tf*Math.pow(2,-GAME_TOL/1200));
+    ctx.fillStyle='rgba(87,176,206,0.14)';ctx.fillRect(34,yTop,W-34,yBot-yTop);
+    ctx.strokeStyle='rgba(87,176,206,0.6)';ctx.lineWidth=1.5;
+    const yt=freqToY(tf);ctx.beginPath();ctx.moveTo(34,yt);ctx.lineTo(W,yt);ctx.stroke();
+  }
+  // live voice trace, scrolling right = now
+  ctx.lineWidth=2.5;ctx.strokeStyle='#F5B34A';ctx.shadowColor='rgba(245,179,74,0.5)';ctx.shadowBlur=8;
+  ctx.beginPath();let pen=false;
+  for(const p of history){
+    const x=34+((TRACE_SECONDS-(now-p.t))/TRACE_SECONDS)*(W-34);
+    if(x<34)continue;
+    if(p.freq>0){const y=freqToY(Math.max(FMIN,Math.min(FMAX,p.freq)));
+      if(pen)ctx.lineTo(x,y);else{ctx.moveTo(x,y);pen=true;}}
+    else pen=false;
+  }
+  ctx.stroke();ctx.shadowBlur=0;
+}
+
+/* ---------------- modes ---------------- */
+let mode='tuner';
+const mTuner=document.getElementById('mTuner'),mGame=document.getElementById('mGame');
+const gameBar=document.getElementById('game');
+mTuner.addEventListener('click',()=>setMode('tuner'));
+mGame.addEventListener('click',()=>setMode('game'));
+function setMode(m){
+  mode=m;
+  mTuner.classList.toggle('on',m==='tuner');
+  mGame.classList.toggle('on',m==='game');
+  gameBar.classList.toggle('on',m==='game');
+  if(m==='game')resetGame();
+}
+
+/* ---------------- scale game ---------------- */
+let scale=[48,50,52,53,55,57,59,60]; // C major, C3–C4
+let gIdx=0,gPts=0,gStreak=0,gHoldMs=0;
+const GAME_TOL=45;      // cents tolerance
+const GAME_HOLD=700;    // ms to hold in-band to score
+let lastTick=0;
+const gTarget=document.getElementById('gTarget'),gPtsEl=document.getElementById('gPts'),
+      gStreakEl=document.getElementById('gStreak'),gHoldEl=document.getElementById('gHold');
+document.getElementById('octUp').addEventListener('click',()=>shiftScale(12));
+document.getElementById('octDown').addEventListener('click',()=>shiftScale(-12));
+function shiftScale(d){scale=scale.map(m=>m+d);renderTarget();}
+function resetGame(){gIdx=0;gPts=0;gStreak=0;gHoldMs=0;lastTick=0;updateGameUI();}
+function renderTarget(){const {name,oct}=midiName(scale[gIdx]);gTarget.textContent=name+oct;}
+function updateGameUI(){renderTarget();gPtsEl.textContent=gPts;gStreakEl.textContent='streak '+gStreak;
+  gHoldEl.style.width=(gHoldMs/GAME_HOLD*100)+'%';}
+function gameTick(f){
+  const t=performance.now();const dt=lastTick?t-lastTick:0;lastTick=t;
+  if(f>0){
+    const cents=(freqToMidi(f)-scale[gIdx])*100;
+    if(Math.abs(cents)<=GAME_TOL){gHoldMs+=dt;
+      if(gHoldMs>=GAME_HOLD){gPts+=10;gStreak++;gHoldMs=0;gIdx=(gIdx+1)%scale.length;}
+    } else { gHoldMs=Math.max(0,gHoldMs-dt*0.8); }
+  } else { gHoldMs=Math.max(0,gHoldMs-dt); }
+  updateGameUI();
+}
+
+/* ---------------- dial ticks ---------------- */
+(function drawTicks(){
+  const g=document.getElementById('ticks');
+  for(let c=-50;c<=50;c+=10){
+    const ang=(c/50)*45;const rad=(ang-90)*Math.PI/180;
+    const cx=100,cy=96,r1=82,r2=(c===0?68:74);
+    const x1=cx+r1*Math.cos(rad),y1=cy+r1*Math.sin(rad);
+    const x2=cx+r2*Math.cos(rad),y2=cy+r2*Math.sin(rad);
+    const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2);
+    if(c===0)l.setAttribute('stroke','var(--good)');
+    g.appendChild(l);
+  }
+})();
+
+resize();
+</script>
+</body>
+</html>
